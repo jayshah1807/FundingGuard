@@ -14,6 +14,8 @@ The workflow uses a disposable PostgreSQL 16 service with Flyway, multi-connecti
 
 Frontend audit on 2026-10-08 initially found 12 findings, including transitive build-tool issues in piscina, the MCP SDK and http-cache-semantics. Narrow overrides select patched versions; installation and production build succeeded and npm audit reported zero findings. This does not mean the whole application is vulnerability-free. Recheck overrides when upgrading Angular.
 
+Frontend audit on 2026-12-02 failed CI on new high-severity `tar` advisories (via `@angular/cli` -> `pacote`) plus older findings in Angular 20.3.33 and build tooling. Angular packages moved to 20.3.36, the lockfile was regenerated within the existing ranges, and `tar` is overridden to `^8.0.2` (outside pacote's `^7` range; pacote is used by `ng add`/`ng update`, not by `ng build`). `npm audit --audit-level=high`, a clean `npm ci`, `ng version` and the production build passed. Ten moderate findings remain in `@angular/cli` dependencies and need the Angular 22 major upgrade.
+
 ## Hosted deployment
 
 Retain the existing Render/Neon configuration. Back up Neon before deployment; Flyway applies V2 (automation) and V3 (signed receipts) once. Never edit an applied migration or enable Flyway clean. Startup/migration failure means stop and investigate, not reset a live database.
