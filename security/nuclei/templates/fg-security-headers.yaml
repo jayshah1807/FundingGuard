@@ -23,7 +23,7 @@ http:
         name: missing-hsts
         dsl:
           # HSTS only makes sense over HTTPS, so skip this check on the local http preview
-          - "startsWith(BaseURL, 'https') && !contains(tolower(header), 'strict-transport-security')"
+          - "starts_with(BaseURL, 'https') && !contains(tolower(header), 'strict-transport-security')"
 
       - type: dsl
         name: missing-frame-ancestors

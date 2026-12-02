@@ -21,6 +21,13 @@ jobs:
           python-version: "3.12"
       - run: pip install pytest
       - run: python -m pytest security/nuclei
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - name: Validate my Nuclei templates
+        run: |
+          go install github.com/projectdiscovery/nuclei/v3/cmd/nuclei@latest
+          ~/go/bin/nuclei -validate -t security/nuclei/templates/
 
   scan:
     if: github.event_name != 'pull_request'
