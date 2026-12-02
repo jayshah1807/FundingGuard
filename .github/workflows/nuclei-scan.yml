@@ -1,0 +1,43 @@
+name: Nuclei scan
+
+on:
+  schedule:
+    - cron: "17 13 * * 1"   # every Monday
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "security/nuclei/**"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pytest
+      - run: python -m pytest security/nuclei
+
+  scan:
+    if: github.event_name != 'pull_request'
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - name: Install Nuclei
+        run: |
+          go install github.com/projectdiscovery/nuclei/v3/cmd/nuclei@latest
+          echo "$HOME/go/bin" >> "$GITHUB_PATH"
+      - name: Scan live site
+        run: security/nuclei/scan.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nuclei-report
+          path: security/nuclei/results/

@@ -1,0 +1,34 @@
+id: fg-unauthenticated-api
+
+info:
+  name: FundingGuard - API returns data without login
+  author: jayshah
+  severity: high
+  description: |
+    These endpoints should return 401 when there is no session.
+    If any of them returns 200, tenant data is exposed to anyone.
+  remediation: Keep anyRequest().authenticated() in SecurityConfig and add a test for every new route.
+  tags: fundingguard,auth
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/workspace"
+      - "{{BaseURL}}/api/me"
+      - "{{BaseURL}}/api/audit/export"
+      - "{{BaseURL}}/api/automation"
+
+    stop-at-first-match: false
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+      # make sure it is not just the Angular page or the "Please sign in" message
+      - type: word
+        part: body
+        negative: true
+        words:
+          - "Please sign in."
+          - "<!doctype html"
+        case-insensitive: true

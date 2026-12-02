@@ -1,0 +1,36 @@
+id: fg-security-headers
+
+info:
+  name: FundingGuard - missing security header
+  author: jayshah
+  severity: medium
+  description: |
+    Checks the home page for HSTS, clickjacking protection (CSP frame-ancestors)
+    and X-Content-Type-Options. Each missing header shows up as its own result.
+  remediation: |
+    HSTS: Spring Security only adds it on HTTPS requests. Behind Render's proxy the app sees HTTP,
+    so set server.forward-headers-strategy=framework in application-hosted.properties.
+  tags: fundingguard,headers
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+
+    matchers-condition: or
+    matchers:
+      - type: dsl
+        name: missing-hsts
+        dsl:
+          # HSTS only makes sense over HTTPS, so skip this check on the local http preview
+          - "startsWith(BaseURL, 'https') && !contains(tolower(header), 'strict-transport-security')"
+
+      - type: dsl
+        name: missing-frame-ancestors
+        dsl:
+          - "!contains(tolower(header), 'frame-ancestors')"
+
+      - type: dsl
+        name: missing-nosniff
+        dsl:
+          - "!contains(tolower(header), 'x-content-type-options')"

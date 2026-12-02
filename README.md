@@ -34,6 +34,7 @@ See [automation behavior, API, replay and limitations](docs/AUTOMATION.md). Exis
 - [Signed simulator intake](docs/SIGNED-INTAKE.md): HMAC authentication, replay protection and key rotation; disabled by default.
 - [Labelled detection evaluation](docs/EVALUATION.md): ten synthetic scenarios, including three missed threats and one unnecessary hold. Not real-world accuracy.
 - [Operations and verification](docs/OPERATIONS.md): CI, dependency remediation, migration and recovery procedures.
+- [Nuclei scanning](security/nuclei/README.md): community templates plus custom FundingGuard templates, run weekly, with a findings log.
 
 The CI workflow now targets native PostgreSQL and browser integration tests, with secret scanning and dependency checks. Configuration is not proof of a successful hosted run; inspect the run artifacts after pushing.
 
