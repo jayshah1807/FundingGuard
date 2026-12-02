@@ -1,0 +1,26 @@
+id: fg-unsigned-event-accepted
+
+info:
+  name: FundingGuard - signed event endpoint accepts a request with no signature
+  author: jayshah
+  severity: critical
+  description: |
+    /api/integrations/simulator/events must check an HMAC signature.
+    This sends an event with no signature headers. Expected: 401 (or 503 if the feature is off).
+    If it returns 200, anyone could send fake security events and put holds on payouts.
+  remediation: Keep the signature, timestamp and nonce checks in SignedIntake.accept().
+  tags: fundingguard,hmac
+
+http:
+  - raw:
+      - |
+        POST /api/integrations/simulator/events HTTP/1.1
+        Host: {{Hostname}}
+        Content-Type: application/json
+
+        {"eventKey":"nuclei-test","payoutId":"FG-00000000","version":1,"kind":"NORMAL_LOGIN","detail":"nuclei unsigned test"}
+
+    matchers:
+      - type: status
+        status:
+          - 200

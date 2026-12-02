@@ -1,0 +1,95 @@
+id: fg-cross-tenant-read
+
+info:
+  name: FundingGuard - one tenant can read another tenant's payout (IDOR)
+  author: jayshah
+  severity: critical
+  description: |
+    LOCAL ONLY. This template creates two visitor prototypes, and the live demo only
+    allows a limited number of them, so run it against `npm run preview` (127.0.0.1:8088).
+
+    Steps:
+      1-3  start prototype A and read the id of its payout
+      4-5  log out
+      6-7  start prototype B
+      8    as B, request A's payout -> should be 404
+  remediation: Every query in WorkflowService must filter by tenant_id.
+  tags: fundingguard,idor,local
+
+http:
+  - raw:
+      # 1. get a CSRF token
+      - |
+        GET /api/csrf HTTP/1.1
+        Host: {{Hostname}}
+      # 2. start prototype A
+      - |
+        POST /api/prototype/start HTTP/1.1
+        Host: {{Hostname}}
+        X-CSRF-TOKEN: {{token1}}
+        Content-Type: application/json
+
+        {}
+      # 3. read A's payouts
+      - |
+        GET /api/workspace HTTP/1.1
+        Host: {{Hostname}}
+      # 4. new CSRF token (the session id changes after login)
+      - |
+        GET /api/csrf HTTP/1.1
+        Host: {{Hostname}}
+      # 5. log out
+      - |
+        POST /api/logout HTTP/1.1
+        Host: {{Hostname}}
+        X-CSRF-TOKEN: {{token2}}
+        Content-Length: 0
+
+      # 6. CSRF token for the new anonymous session
+      - |
+        GET /api/csrf HTTP/1.1
+        Host: {{Hostname}}
+      # 7. start prototype B
+      - |
+        POST /api/prototype/start HTTP/1.1
+        Host: {{Hostname}}
+        X-CSRF-TOKEN: {{token3}}
+        Content-Type: application/json
+
+        {}
+      # 8. as B, try to read A's payout
+      - |
+        GET /api/payouts/{{payout_a}} HTTP/1.1
+        Host: {{Hostname}}
+
+    extractors:
+      - type: json
+        name: token1
+        internal: true
+        part: body_1
+        json:
+          - ".token"
+      - type: json
+        name: payout_a
+        internal: true
+        part: body_3
+        json:
+          - ".payouts[0].id"
+      - type: json
+        name: token2
+        internal: true
+        part: body_4
+        json:
+          - ".token"
+      - type: json
+        name: token3
+        internal: true
+        part: body_6
+        json:
+          - ".token"
+
+    req-condition: true
+    matchers:
+      - type: dsl
+        dsl:
+          - "status_code_7 == 200 && status_code_8 == 200"
