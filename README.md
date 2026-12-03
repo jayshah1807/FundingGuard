@@ -26,7 +26,7 @@ The **Security automation** workspace adds normalized synthetic event ingestion,
 
 COR-01 correlates a current receiving-account change with a reported login anomaly or contact change within 15 minutes. It opens a case, enforces a hold on active payouts, records the actions and queues an in-app notification. Summaries are evidence-based templates, not AI-generated fraud assessments.
 
-See [automation behavior, API, replay and limitations](docs/AUTOMATION.md). Existing architecture images below show the baseline application, before this extension.
+See [automation behavior, API, replay and limitations](docs/AUTOMATION.md).
 
 ### Security evidence
 
@@ -59,25 +59,39 @@ The CI workflow now targets native PostgreSQL and browser integration tests, wit
 ```mermaid
 flowchart TB
     people["Operations · Verification · Approval · Security · Audit"]
+    visitor["Visitor (Explore Prototype)"]
+    simulator["Synthetic event simulator"]
     subgraph client["CLIENT — presentation, not authorization"]
-        ui["Angular workspace | Payouts · Cases · Audit · Controls"]
+        ui["Angular workspace | Payouts · Cases · Security automation · Audit · Controls"]
     end
     subgraph app["APPLICATION — one Spring Boot process"]
         security["Spring Security | Session · CSRF · Role checks"]
+        intake["Signed intake | HMAC · Timestamp · Nonce"]
+        prototype["Prototype service | Visitor workspace · Capacity limits"]
         api["API controllers | Validation · Tenant and actor context"]
-        workflow["Workflow service | Versions · Independent review · Holds"]
+        workflow["Workflow service | Versions · Independent review · DR-01 cases · Holds"]
+        automation["Automation engine | COR-01 correlation · Protective hold · Playbook evidence"]
         release["Release transaction | Eligibility · Tenant lock · Idempotency"]
         worker["Scheduled outbox worker | Local notification delivery"]
     end
     subgraph data["DATA — shared relational store"]
         state[("Payouts · Versions · Reviews · Cases · Contacts")]
+        autodata[("Automation events · Playbook runs · Intake receipts")]
         evidence[("Release ledger · Audit · Idempotency · Outbox")]
         notifications[("In-app notifications")]
     end
     people --> ui
+    visitor --> ui
     ui -->|"Same-origin API + session + CSRF token"| security
+    simulator -->|"Signed HTTPS request, no session"| intake
     security --> api
+    security --> prototype
+    intake --> automation
     api --> workflow
+    api --> automation
+    workflow -->|"Instruction-change event"| automation
+    automation -->|"Case + protective hold"| state
+    automation --> autodata
     workflow --> state
     workflow --> release
     release -->|"Atomic state, ledger, audit and outbox writes"| evidence
@@ -88,12 +102,12 @@ flowchart TB
     classDef interface fill:#edf7f3,stroke:#347568,color:#142c25
     classDef service fill:#edf3fc,stroke:#5578a5,color:#17304b
     classDef storage fill:#fff6df,stroke:#aa8235,color:#453516
-    class ui,people interface
-    class security,api,workflow,release,worker service
-    class state,evidence,notifications storage
+    class ui,people,visitor,simulator interface
+    class security,intake,prototype,api,workflow,automation,release,worker service
+    class state,autodata,evidence,notifications storage
 ```
 
-**Runtime boundary:** the local preview runs on loopback with a single-connection PGlite PostgreSQL-compatible runtime. Native PostgreSQL is the intended multi-connection test target. Data boxes are logical table groups in one database. No external bank, identity provider, SIEM or messaging service is integrated.
+**Runtime boundary:** the local preview runs on loopback with a single-connection PGlite PostgreSQL-compatible runtime. Native PostgreSQL is the intended multi-connection test target. Data boxes are logical table groups in one database. The hosted demo runs the same process on Render with Neon PostgreSQL. The event simulator is a synthetic test producer. No external bank, identity provider, SIEM or messaging service is integrated.
 
 ### Decisions that matter
 
@@ -111,7 +125,7 @@ See [architecture and trade-offs](docs/ARCHITECTURE.md) for state transitions, t
 2. **Verify:** A different reviewer records simulated verification against the established contact.
 3. **Approve:** A third identity approves the current instruction and contact versions.
 4. **Release:** The backend revalidates all controls before committing one simulated release.
-5. **Investigate:** Revised instructions invalidate earlier checks and create a review case. Security may apply a hold.
+5. **Investigate:** Revised instructions invalidate earlier checks and DR-01 opens a review case. If Security reports a login anomaly or contact change within 15 minutes of an account change, COR-01 places a protective hold automatically. Security may also hold manually.
 6. **Recover:** Security proposes hold clearance, an approver countersigns, and current verification and approval requirements must still be satisfied.
 
 Verification expires after **24 hours**; approval after **30 minutes**. Receipt and discharge are separate simulated confirmations after release. Closing an investigation does not clear a hold.
