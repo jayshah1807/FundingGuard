@@ -48,63 +48,49 @@ The CI workflow now targets native PostgreSQL and browser integration tests, wit
 
 ## Architecture
 
-![System architecture](docs/assets/fundingguard-executive-architecture.png)
-
-![Payment review and response workflow](docs/assets/fundingguard-security-response-map.png)
-
-[executive architecture](docs/assets/fundingguard-executive-architecture.jpg) and [response workflow](docs/assets/fundingguard-security-response-map.jpg).
-
 **Design:** a modular monolith with one authoritative transaction boundary. These are implemented components, not a proposed cloud estate or separately deployed microservices.
 
 ```mermaid
 flowchart TB
-    people["Operations · Verification · Approval · Security · Audit"]
-    visitor["Visitor (Explore Prototype)"]
-    simulator["Synthetic event simulator"]
-    subgraph client["CLIENT — presentation, not authorization"]
-        ui["Angular workspace | Payouts · Cases · Security automation · Audit · Controls"]
+    staff(["Staff<br/>Operations · Verifier · Approver<br/>Security · Auditor"])
+    visitor(["Visitor<br/>Explore Prototype"])
+    sim[["Synthetic event<br/>simulator"]]
+
+    subgraph frontend["Angular frontend"]
+        ui["Workspace UI<br/>Payouts · Cases · Automation · Audit"]
     end
-    subgraph app["APPLICATION — one Spring Boot process"]
-        security["Spring Security | Session · CSRF · Role checks"]
-        intake["Signed intake | HMAC · Timestamp · Nonce"]
-        prototype["Prototype service | Visitor workspace · Capacity limits"]
-        api["API controllers | Validation · Tenant and actor context"]
-        workflow["Workflow service | Versions · Independent review · DR-01 cases · Holds"]
-        automation["Automation engine | COR-01 correlation · Protective hold · Playbook evidence"]
-        release["Release transaction | Eligibility · Tenant lock · Idempotency"]
-        worker["Scheduled outbox worker | Local notification delivery"]
+
+    subgraph backend["Spring Boot backend (single process)"]
+        direction LR
+        sec["Spring Security<br/>session · CSRF · roles"]
+        intake["Signed intake<br/>HMAC · timestamp · nonce"]
+        api["REST controllers<br/>validation · tenant scope"]
+        proto["Prototype service<br/>visitor capacity limits"]
+        wf["Workflow service<br/>versions · reviews · holds"]
+        auto["Automation engine<br/>COR-01 correlation"]
+        rel["Release transaction<br/>eligibility · idempotency"]
+        worker["Outbox worker<br/>in-app notifications"]
     end
-    subgraph data["DATA — shared relational store"]
-        state[("Payouts · Versions · Reviews · Cases · Contacts")]
-        autodata[("Automation events · Playbook runs · Intake receipts")]
-        evidence[("Release ledger · Audit · Idempotency · Outbox")]
-        notifications[("In-app notifications")]
-    end
-    people --> ui
+
+    db[("PostgreSQL<br/>Neon (hosted) · PGlite (local)")]
+
+    staff --> ui
     visitor --> ui
-    ui -->|"Same-origin API + session + CSRF token"| security
-    simulator -->|"Signed HTTPS request, no session"| intake
-    security --> api
-    security --> prototype
-    intake --> automation
-    api --> workflow
-    api --> automation
-    workflow -->|"Instruction-change event"| automation
-    automation -->|"Case + protective hold"| state
-    automation --> autodata
-    workflow --> state
-    workflow --> release
-    release -->|"Atomic state, ledger, audit and outbox writes"| evidence
-    release --> state
-    evidence -->|"Pending outbox records"| worker
-    worker --> notifications
-    notifications -->|"Read through tenant-scoped API"| api
-    classDef interface fill:#edf7f3,stroke:#347568,color:#142c25
-    classDef service fill:#edf3fc,stroke:#5578a5,color:#17304b
-    classDef storage fill:#fff6df,stroke:#aa8235,color:#453516
-    class ui,people,visitor,simulator interface
-    class security,intake,prototype,api,workflow,automation,release,worker service
-    class state,autodata,evidence,notifications storage
+    ui -- "HTTPS + session + CSRF" --> sec
+    sim -- "signed request" --> intake
+    sec --> api
+    api --> proto
+    api --> wf
+    api --> auto
+    intake --> auto
+    wf -- "instruction changed" --> auto
+    auto -- "protective hold" --> wf
+    wf --> rel
+    proto --> db
+    wf --> db
+    auto --> db
+    rel -- "state + ledger + audit + outbox" --> db
+    db <-. "outbox events / notifications" .-> worker
 ```
 
 **Runtime boundary:** the local preview runs on loopback with a single-connection PGlite PostgreSQL-compatible runtime. Native PostgreSQL is the intended multi-connection test target. Data boxes are logical table groups in one database. The hosted demo runs the same process on Render with Neon PostgreSQL. The event simulator is a synthetic test producer. No external bank, identity provider, SIEM or messaging service is integrated.
@@ -120,6 +106,25 @@ flowchart TB
 See [architecture and trade-offs](docs/ARCHITECTURE.md) for state transitions, threat boundaries and design rationale.
 
 ## Workflow
+
+```mermaid
+flowchart TD
+    prep["Operations prepares payout"] --> verify["Verifier checks instructions<br/>with the established contact"]
+    verify --> approve["Approver approves the<br/>current instruction version"]
+    approve --> request["Operations requests release"]
+    request --> check{"Server check:<br/>verified, approved,<br/>separate people, no hold?"}
+    check -- "yes" --> release["Commit release<br/>state + ledger + audit + outbox"]
+    check -- "no" --> blocked["Release blocked"]
+
+    change(["Instructions change"]) --> version["New version saved<br/>old verification and approval invalidated"]
+    version --> dr01["DR-01 opens a review case"]
+    dr01 --> cor01{"COR-01: login anomaly or<br/>contact change within 15 min?"}
+    cor01 -- "no" --> verify
+    cor01 -- "yes" --> hold["Automatic protective hold"]
+    hold --> investigate["Security investigates"]
+    investigate --> clear["Security proposes clearance<br/>Approver countersigns"]
+    clear --> verify
+```
 
 1. **Prepare:** Operations records synthetic payment instructions.
 2. **Verify:** A different reviewer records simulated verification against the established contact.
