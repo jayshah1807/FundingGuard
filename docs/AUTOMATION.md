@@ -43,7 +43,7 @@ Retries with the same event key and identical payload/actor return the existing 
 
 Flyway applies `V2__security_automation.sql` after V1 on hosted PostgreSQL. The local PGlite helper retains its V1 checksum and applies later numbered migrations once, without resetting existing records. Back up a hosted database before deploying; do not edit an applied migration.
 
-The earlier architecture images describe the baseline application. This document describes the automation extension; the diagrams have not yet been regenerated.
+The architecture and workflow diagrams in the README include this automation extension, signed intake and visitor prototypes (updated December 2026).
 
 ## Verification (2026-10-05)
 
